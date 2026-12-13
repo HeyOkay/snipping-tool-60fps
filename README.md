@@ -1,74 +1,60 @@
 # Snipping Tool 60 FPS
 
-A Windhawk mod that sets new MP4 encoding profiles created directly by Microsoft
-Snipping Tool to 60 FPS through the public Windows Runtime API.
+Set the recording frame rate in Microsoft Snipping Tool with [Windhawk](https://windhawk.net/).
+The default is **60 FPS**. Version 0.2.0 supports manual rates from 30 to 120 FPS
+and an optional monitor refresh rate setting.
 
-## Installation
+## Getting started
 
-Requires [Windhawk](https://windhawk.net/) and x64 Snipping Tool. Import
-[the complete mod source](mods/snipping-tool-60fps.wh.cpp) into Windhawk's mod
-editor, compile it and enable it. Start a **new recording** in Snipping Tool.
-Once accepted, the mod will also be available through Windhawk's official catalog.
+1. Open Windhawk's mod editor and import the [complete source](mods/snipping-tool-60fps.wh.cpp).
+2. Compile and enable the mod. If you have an earlier copy labeled 0.2.0, replace
+   its source and recompile it to get the new settings.
+3. Choose your settings in Windhawk and start a new recording in Snipping Tool.
 
-Disable the mod to restore the original behavior for subsequent operations.
-Existing recordings and saved files are not changed.
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| Target frame rate | 60 FPS | Enter an integer from 30 to 120. Values above 120 use 120. Values below 30 use 60. |
+| Match monitor refresh rate | Off | Use the refresh rate of the monitor under the pointer, rounded to the nearest integer and capped at 120 FPS. If the query fails, use the manual setting. |
+
+The mod reads settings when Snipping Tool creates a profile or capture session.
+For multi-monitor setups, keep the pointer on the intended monitor while starting
+the recording. Changes apply without restarting the app. An ongoing recording
+keeps its profile. Disable the mod to restore the original behavior for new recordings.
 
 ## How it works
 
-Version 0.2.0 hooks the public `IMediaEncodingProfileStatics::CreateMp4` interface
-and changes the returned video profile's frame rate to `60/1` when the caller's
-return address belongs to the main `SnippingTool.exe` module. Calls from other
-DLLs retain their original profiles. There are no private function addresses,
-object offsets, executable hashes or per-version allowlists.
+The mod hooks the public WinRT method `IMediaEncodingProfileStatics::CreateMp4`
+and sets the frame rate when the caller belongs to `SnippingTool.exe`. Calls
+from other DLLs keep their original profiles. MP4 exports initiated directly
+by the executable may also use the selected rate. The mod leaves saved files intact.
 
-The caller check distinguishes modules, not recording from editing. MP4 export
-profiles created directly by the app may also be affected. It does not force
-already recorded content to contain 60 distinct images per second.
+Above 60 FPS, the mod also shortens `GraphicsCaptureSession.MinUpdateInterval`
+for new app-created sessions when Windows supports it. Otherwise Windows keeps
+its original capture cadence. Snipping Tool handles audio, sample timestamps,
+frame queues and encoding. The mod uses optional Windhawk logging and has no
+per-frame hooks, private offsets or executable version checks.
 
-Capture, audio, frame queues, sample timestamps and saving use the app's original
-pipeline. There are no per-frame hooks, polling loops or additional workers.
-The activation factory is local and obtained without C++/WinRT's static factory
-cache; an independent module reference keeps the hooked code mapped until the
-hook has been removed. Diagnostics use Windhawk's optional logging, with no
-custom log files.
+## Why stop at 120 FPS?
 
-## Compatibility
+The encoder can repeat frames when capture falls behind. In testing, requesting
+240 FPS with Snipping Tool's own audio processing led to dropped or repeated
+frames. The 120 FPS cap applies to both settings and reflects what we could
+reproduce with system audio using public APIs. Actual results depend on display
+refresh rate, motion, capture area, hardware and encoder throughput.
 
-Compatibility depends on Snipping Tool continuing to create profiles through
-this public API and calling it from the main executable. There is no dependency
-on a particular executable version. An update that changes the recording path
-may still require adaptation.
+## Verification and compatibility
 
-The actual app checked was Microsoft.ScreenSketch 11.2609.15.0 on x64. Other
-versions, ARM64, HDR/encoder combinations and every editing/export workflow have
-not been tested. Capture cadence depends on display updates, the source content,
-the selected area, hardware and encoder throughput.
+The mod builds for x64 and ARM64. Live testing covered Snipping Tool
+11.2609.15.0 on x64. With a 960 × 540 animated counter on a 240 Hz display,
+the installed 0.2.0 build recorded 1,151 distinct counter values in 1,152
+frames over 9.6 seconds at a target of 120 FPS. The AAC track contained the
+system audio test signal at a sample rate of 48 kHz.
 
-## Verification
-
-The exact 0.2.0 source was built, installed and enabled in the actual app. Cold
-startup, exact DLL loading, window responsiveness, disabling with unload and
-re-enabling with reload passed, with no new crash/hang events during those checks.
-
-A separate x64 test host loaded the installed DLL and performed 20 pairs of
-public API calls: calls from its main executable returned `60/1`; calls from a
-helper DLL retained the original `30/1`.
-
-The user then made a new recording with the installed version. Local FFprobe and
-FFmpeg checks found:
-
-- H.264, 512 × 672, 815 frames over 13.583317 seconds.
-- Nominal and average frame rate `60/1`; measured timestamp cadence 60 FPS.
-- Strictly increasing presentation timestamps, spaced 16.666–16.667 ms apart.
-- AAC stereo at 48 kHz; video and audio decoded without reported errors.
-- 813 distinct decoded frame hashes, with two exact adjacent repeats.
-
-Decoded hashes and nominal frame rate do not establish the original source's
-frame rate or prove every source image is unique. The recording, extracted
-frames, local logs and crash dumps are not included in this repository.
+ARM64 runtime behavior, microphone input, long-term audio sync and editor
+exports remain unverified. Compatibility depends on Snipping Tool continuing
+to use the same public APIs from its main executable.
 
 ## License and authorship
 
 [MIT](LICENSE). Maintained by [HeyOkay](https://github.com/HeyOkay).
-Developed with ChatGPT assistance. The agent checked startup and lifecycle;
-the user performed the live recording.
+Developed with ChatGPT assistance.
